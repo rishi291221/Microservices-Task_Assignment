@@ -1,0 +1,150 @@
+Kubernetes Microservices Deployment with Minikube
+1. Architecture 
+Request flow: laptop -> kubectl port-forward -> gateway-service:3003 -> user-service:3000 / product-service:3001 / order-service:3002. Ingress (bonus) can route traffic directly to backend Services or to the gateway.
+Component	Container / Service port	Internal URL
+User	3000	http://user-service:3000
+
+Product	3001	http://product-service:3001
+Order	3002	http://order-service:3002
+
+Gateway	3003	http://gateway-service:3003
+2. Prerequisites and repository preparation
+
+Verify the Prerequisites:
+docker version
+minikube version
+kubectl version --client
+
+After installation of Minikube verify kubectl get pods -A 
+
+ 
+
+Build the docker images:
+docker build -t user-service:local ./user-service
+docker build -t product-service:local ./product-service
+docker build -t order-service:local ./order-service
+docker build -t gateway-service:local ./gateway-service
+
+ 
+
+Step 5. Start Minikube and load images
+Create a local Kubernetes cluster and makes the local images available to its container runtime.
+minikube start --driver=docker --cpus=4 --memory=6144
+kubectl config current-context
+kubectl get nodes
+minikube image load user-service:local
+minikube image load product-service:local
+minikube image load order-service:local
+minikube image load gateway-service:local
+minikube image ls
+
+    
+3. Create the four Deployment YAML files (18 marks)
+
+Filename	SERVICE_NAME	IMAGE_NAME	PORT_NUMBER
+user-service.yaml	user-service	user-service:local	3000
+product-service.yaml	product-service	product-service:local	3001
+order-service.yaml	order-service	order-service:local	3002
+gateway-service.yaml	gateway-service	gateway-service:local	3003
+5. Apply manifests
+
+Kubectl apply -f . -n microservices
+Kubectl get pods
+Apply the Services and Deployments
+kubectl apply -f .\services\
+kubectl apply -f .\deployments\
+
+ 
+ 
+ 
+Inspect Pods, Services and endpoints
+ A Running Pod is not necessarily Ready. Endpoints confirm that Services select healthy Pods.
+kubectl get pods -o wide
+kubectl get deployments
+kubectl get svc
+kubectl get endpointslices -l kubernetes.io/service-name=user-service
+
+ 
+6. Test service communication and capture evidence
+: Port-forward exposes one ClusterIP Service temporarily to your laptop without changing its type. Keep the first PowerShell window open.
+kubectl port-forward svc/gateway-service 3003:3003
+# In a SECOND PowerShell window:
+curl.exe -i http://localhost:3003/health
+curl.exe -i http://localhost:3003/api/users
+curl.exe -i http://localhost:3003/api/products
+curl.exe -i http://localhost:3003/api/orders
+
+ 
+ 
+ 
+
+ 
+
+
+  
+
+ 
+Enable Ingress controller
+minikube addons enable ingress
+kubectl get pods -n ingress-nginx
+
+ 
+
+  name: microservices-ingress
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: microservices.local
+      http:
+        paths:
+          - path: /api/users
+            pathType: Prefix
+            backend:
+              service:
+                name: user-service
+                port:
+                  number: 3000
+          - path: /api/products
+            pathType: Prefix
+            backend:
+              service:
+                name: product-service
+                port:
+                  number: 3001
+          - path: /api/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: order-service
+                port:
+                  number: 3002
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway-service
+                port:
+                  number: 3003
+
+Important: NGINX forwards the original URL path. Each backend must support /api/users, /api/products, or /api/orders respectively. If backend routes differ, configure appropriate rewrite rules or route these paths through the gateway instead. Prefix / is the fallback. Apply and test Ingress
+Why: The host header must match microservices.local. DNS/hosts mapping or curl --resolve supplies that host.
+kubectl apply -f .\ingress\ingress.yaml
+kubectl get ingress
+minikube ip
+# In another elevated PowerShell window if required:
+minikube tunnel
+# Replace MINIKUBE_IP with the reachable ingress IP:
+curl.exe -i --resolve microservices.local:80: 192.168.49.2 
+
+ http://microservices.local/api/users
+ 
+
+
+Verify: A backend response confirms ingress. If the Docker driver on Windows cannot reach the Minikube IP, check tunnel routing or use kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8080:80 and curl.exe -H "Host: microservices.local" http://localhost:8080/api/users.
+nses.
+
+ 
+
+
+I tried hard to get ngress running but I find no luck. So stopping here.
+ 
